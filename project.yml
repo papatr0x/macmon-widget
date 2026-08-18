@@ -1,0 +1,74 @@
+name: MacmonWidget
+options:
+  bundleIdPrefix: com.papalma.macmonwidget
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # Set your own Apple Developer Team ID here (or select it in Xcode's
+    # Signing & Capabilities tab after generating the project) — required
+    # for App Sandbox / entitlements to be provisioned correctly.
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+
+targets:
+  MacmonWidgetApp:
+    type: application
+    platform: macOS
+    sources:
+      - path: MacmonWidgetApp
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.papalma.macmonwidget
+        PRODUCT_NAME: MacmonWidget
+        INFOPLIST_FILE: MacmonWidgetApp/Info.plist
+        LSUIElement: true
+        COMBINE_HIDPI_IMAGES: true
+        ENABLE_HARDENED_RUNTIME: true
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: MacmonWidgetApp/Info.plist
+      properties:
+        LSUIElement: true
+        CFBundleDisplayName: MacmonWidget
+    entitlements:
+      path: MacmonWidgetApp/MacmonWidgetApp.entitlements
+      properties:
+        com.apple.security.app-sandbox: false
+
+  MacmonWidgetTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: MacmonWidgetTests
+      - path: Shared
+      # Individual files rather than the whole app target: pulling in the
+      # SwiftUI scene would put a second @main in the test bundle.
+      - path: MacmonWidgetApp/AppSettings.swift
+      - path: MacmonWidgetApp/MacmonRunner.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.papalma.macmonwidget.Tests
+        GENERATE_INFOPLIST_FILE: true
+
+schemes:
+  MacmonWidgetApp:
+    build:
+      targets:
+        MacmonWidgetApp: all
+    run:
+      config: Debug
+  MacmonWidgetTests:
+    build:
+      targets:
+        MacmonWidgetTests: all
+    test:
+      config: Debug
+      targets:
+        - MacmonWidgetTests
