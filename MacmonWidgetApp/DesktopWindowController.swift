@@ -59,8 +59,20 @@ final class DesktopWindowController: NSObject, NSWindowDelegate {
     }
 
     /// Closing via the red button is the same intent as unchecking the toggle.
-    func windowWillClose(_ notification: Notification) {
+    ///
+    /// Deliberately `windowShouldClose` and not `windowWillClose`: AppKit also
+    /// closes the window while the app terminates, and `windowWillClose` cannot
+    /// tell that apart from the user closing it. Quitting in window mode
+    /// therefore used to persist `showDesktopWindow = false` — and, through the
+    /// reachability guard, `showMenuBarItem = true` — so the app came back in
+    /// menu bar mode on every relaunch, having silently overwritten the user's
+    /// choice on the way out. `windowShouldClose` is only sent for a
+    /// user-initiated close, never for a programmatic one or for termination.
+    ///
+    /// Returns false because hiding runs through the settings sink, which calls
+    /// `orderOut` — the same single path as the "Hide window" menu item.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
         settings.showDesktopWindow = false
-        settings.ensureReachable()
+        return false
     }
 }

@@ -11,10 +11,10 @@ bar or in a floating desktop window — powered by
 
 ## What's included
 
-- **Menu bar app** — runs `macmon pipe` in the background and owns all the
-  live data. Click the gauge icon for the full readout.
-- **Desktop window** — an optional floating panel with the same readout, which
-  can be pinned above other windows and remembers its position.
+- **Desktop window** — a floating panel with the full readout, which can be
+  pinned above other windows and remembers its position. Shown on first launch.
+- **Menu bar item** — the same readout in a popover, off by default. Enable it
+  from the window's **⋯** menu.
 - Supervises `macmon`: restarts it automatically with exponential backoff if it
   dies, and surfaces the failure instead of going quietly blank.
 
@@ -24,9 +24,17 @@ The two surfaces are independent, so you can run whichever you like:
 
 | Mode | How |
 |---|---|
-| Menu bar only | Default. |
-| Menu bar + window | Check **Show desktop window**. |
-| Window only | Show the window, then uncheck **Show menu bar icon**. |
+| Window only | Default on first launch. |
+| Window + menu bar | Check **Show menu bar icon** in the window's **⋯** menu. |
+| Menu bar only | Show the menu bar icon, then uncheck **Show desktop window**. |
+
+Closing the window with the red button is the same as switching to menu bar
+only — it does not quit the app, and the menu bar icon comes back so the app
+stays reachable. Quitting, on the other hand, leaves the mode exactly as it is.
+
+Whatever you pick is remembered — every later launch starts in the same mode,
+with the window back where you left it. The first-run defaults only apply until
+you change something.
 
 The app has no Dock icon (`LSUIElement`), so it refuses to hide both surfaces at
 once — hiding the last one brings the menu bar icon back rather than leaving the
@@ -58,17 +66,97 @@ In Xcode, open **Signing & Capabilities** for the `MacmonWidgetApp` target and
 pick your own Apple Developer Team — `project.yml` deliberately hardcodes no
 Team ID. Then run the `MacmonWidgetApp` scheme.
 
+If you only want the app installed rather than a development setup, skip Xcode
+entirely and build a release from the console instead.
+
+## Building a release
+
+No Xcode UI and no Apple Developer account needed:
+
+```bash
+xcodegen generate
+```
+
+```bash
+xcodebuild -project MacmonWidget.xcodeproj -scheme MacmonWidgetApp -configuration Release -derivedDataPath build CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO build
+```
+
+The bundle lands at `build/Build/Products/Release/MacmonWidget.app`.
+
+Why those three overrides:
+
+- `CODE_SIGN_IDENTITY="-"` signs ad-hoc, which is enough to run on the machine
+  that built it and sidesteps the Team ID `project.yml` leaves empty.
+- `CODE_SIGN_STYLE=Manual` stops Xcode from trying to resolve an automatic
+  provisioning profile it has no team for.
+- `CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO` keeps out
+  `com.apple.security.get-task-allow`, the debug entitlement that lets any
+  process attach a debugger — Xcode injects it even in Release otherwise.
+
+Check what you actually built:
+
+```bash
+codesign -dv --entitlements - build/Build/Products/Release/MacmonWidget.app
+```
+
+Expect `flags=0x10002(adhoc,runtime)` and exactly one entitlement,
+`com.apple.security.app-sandbox` set to `false` — the app has to stay
+unsandboxed to exec `macmon`.
+
+To stamp a version, bump `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` in
+[`project.yml`](project.yml) and regenerate before building.
+
+## Installing
+
+Quit the app first if a copy is already running, then:
+
+```bash
+cp -R build/Build/Products/Release/MacmonWidget.app /Applications/
+```
+
+```bash
+open /Applications/MacmonWidget.app
+```
+
+That is the whole install — the app is self-contained and keeps its settings in
+`UserDefaults` under `com.papalma.macmonwidget`, so copying a newer build over
+the old one preserves them.
+
+Worth knowing:
+
+- **`macmon` has to be on disk.** The app looks for it in `/opt/homebrew/bin`,
+  `/usr/local/bin` and `/usr/bin`, in that order. If it finds none it says so in
+  the readout and keeps retrying with backoff rather than showing blank gauges.
+- **No Gatekeeper prompt.** An app you built locally is never given the
+  `com.apple.quarantine` attribute, so it just opens. Zip it and move it to
+  another Mac and that stops being true — an ad-hoc signature is not
+  notarized, so the copy needs a right-click → **Open**, or a Developer ID
+  signature and notarization to open cleanly.
+- **No Dock icon.** The app is an `LSUIElement` accessory: on first launch it
+  appears as the desktop window only. Quit it from the window's **⋯** menu or
+  the menu bar popover.
+- **Launch at login** registers through `SMAppService`, which expects the app to
+  live in `/Applications`. If the system refuses, the checkbox reverts and shows
+  the reason instead of silently lying.
+
+To uninstall, delete the bundle and, if you also want the settings gone:
+
+```bash
+rm -rf /Applications/MacmonWidget.app && defaults delete com.papalma.macmonwidget
+```
+
 ## Controls
 
-From the menu bar popover:
+The window's **⋯** menu carries **Always on top**, **Show menu bar icon**,
+**Restart macmon**, **Hide window** and **Quit**, so the app is fully usable
+with the menu bar icon off.
+
+The menu bar popover, once enabled, adds:
 
 - **Show desktop window** / **Keep window on top** / **Show menu bar icon**
 - **Launch at login** — registers the app via `SMAppService`. If the system
   refuses, the checkbox reverts and shows why, rather than silently lying.
 - **Restart macmon** — force a fresh subprocess without waiting for backoff.
-
-The desktop window carries the same actions in its **⋯** menu, so it stays fully
-usable with the menu bar icon hidden.
 
 ## How it works
 
@@ -88,8 +176,14 @@ xcodebuild test -project MacmonWidget.xcodeproj -scheme MacmonWidgetTests -desti
 ```
 
 The suite covers the parsing and supervision logic: `macmon` line framing across
-arbitrary pipe chunk boundaries, restart backoff, and the settings invariant
-that keeps at least one surface reachable.
+arbitrary pipe chunk boundaries, restart backoff, the first-run defaults and
+their round trip through `UserDefaults`, and the settings invariant that keeps
+at least one surface reachable.
+
+What it cannot cover is anything that needs a real window or a real app
+shutdown — those live in `DesktopWindowController` and are verified by running
+the app. [ARCHITECTURE.md](ARCHITECTURE.md) says which behaviours those are and
+why they are easy to break without noticing.
 
 ## License
 

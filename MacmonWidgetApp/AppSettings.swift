@@ -15,9 +15,9 @@ final class AppSettings: ObservableObject {
 
     // Both surface toggles re-check reachability on every change: hiding the
     // window via the in-window "Hide window" button calls `orderOut`, which
-    // never sends `windowWillClose`, so guarding only in the window delegate
-    // left a path to an app with no menu bar item, no window, and no Dock
-    // icon — killable only from Activity Monitor.
+    // sends the delegate no close callback at all, so guarding only there left
+    // a path to an app with no menu bar item, no window, and no Dock icon —
+    // killable only from Activity Monitor.
     @Published var showMenuBarItem: Bool {
         didSet {
             defaults.set(showMenuBarItem, forKey: Key.showMenuBarItem)
@@ -42,9 +42,16 @@ final class AppSettings: ObservableObject {
     /// user's real preferences.
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        // First run shows the desktop window and no menu bar icon: a window is
+        // the surface a new user actually notices, and the window's ⋯ menu
+        // carries every control (including "Show menu bar icon" and Quit), so
+        // nothing is unreachable without it. These live in the registration
+        // domain, which is never written to disk — so they apply only until the
+        // user toggles something, and from then on their own choice is what
+        // gets loaded on launch.
         defaults.register(defaults: [
-            Key.showMenuBarItem: true,
-            Key.showDesktopWindow: false,
+            Key.showMenuBarItem: false,
+            Key.showDesktopWindow: true,
             Key.windowAlwaysOnTop: false
         ])
         showMenuBarItem = defaults.bool(forKey: Key.showMenuBarItem)
